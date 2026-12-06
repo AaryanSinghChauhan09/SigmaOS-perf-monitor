@@ -1,0 +1,26 @@
+# ---
+# schema: .sigmaos-component JSON schema
+# ---
+
+[component]
+name = "sigmaos-perf-monitor"
+kind = "system_tool"
+version = "0.1.0"
+format = "bash"
+id = "sigmaos-perf-monitor"
+license = "GPL-3.0-or-later"
+description = "Live system performance monitor — CPU/mem/swap/GPU/temp/top-procs, refresh loop, --once and --json modes (Mission Center/btop-lite)."
+
+[component.metadata]
+category = "sigmaos"
+branch = "main"
+docs = "github-wiki"
+
+[contract]
+provides = ["performance_monitoring"]
+depends_on = []
+
+[maturity]
+status = "Stable"
+test_evidence = "bash -n clean; --once/--json verified; cpu% delta correct across runs"
+next_milestone = ""

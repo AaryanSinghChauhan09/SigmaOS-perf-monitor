@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# sigmaos-perf-monitor — live system performance monitor for SigmaOS.
+# Mission Center/btop-lite: refreshing CPU, memory, swap, disk, net, GPU,
+# thermal, and top processes. Read-only.
+#
+# Usage: sigmaos-perf-monitor [INTERVAL_SECONDS] [--once] [--json]
+#   INTERVAL   refresh seconds (default: 2)
+#   --once     print a single snapshot and exit
+#   --json     emit JSON snapshot(s)
+# Exit code: 0 ok, 1 usage error.
+
+set -u
+
+PROG="sigmaos-perf-monitor"
+INTERVAL=2
+ONCE=0
+JSON=0
+
+usage() {
+    cat <<EOF
+Usage: $PROG [INTERVAL] [--once] [--json]
+
+  INTERVAL   seconds between refreshes (default: 2)
+  --once     single snapshot
+  --json     JSON output (with --once: one object; else stream)
+  -h, --help Show this help
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --once) ONCE=1; shift ;;
+        --json) JSON=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        -*) echo "$PROG: unknown option: $1" >&2; usage >&2; exit 1 ;;
+        *) INTERVAL="$1"; shift ;;
+    esac
+done
+[[ "$INTERVAL" =~ ^[0-9]+$ ]] || INTERVAL=2
+(( INTERVAL < 1 )) && INTERVAL=1
+
+C_RESET=$'\e[0m'; C_BOLD=$'\e[1m'; C_DIM=$'\e[2m'
+C_GREEN=$'\e[32m'; C_YELLOW=$'\e[33m'; C_RED=$'\e[31m'; C_CYAN=$'\e[36m'
+[[ ! -t 1 ]] && { C_RESET=; C_BOLD=; C_DIM=; C_GREEN=; C_YELLOW=; C_RED=; C_CYAN=; }
+
+# --- snapshot ---------------------------------------------------------------
+
+cpu_freq_mhz() { cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null | awk '{printf "%.0f", $1/1000}'; }
+mem_info() { awk '/MemTotal|MemAvailable|SwapTotal|SwapFree/{printf "%s ", $2}' /proc/meminfo; }
+disk_io() { cat /proc/diskstats | awk '$3 ~ /^(sd[a-z]+|xvd[a-z]+|vd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)$/ {r+=$6; w+=$10} END{print r+0, w+0}'; }
+net_io() {
+    awk 'NR>2 && $1 ~ /^(eth|en|wl|wlan|wwan)/ {rx+=$2; tx+=$10} END{print rx+0, tx+0}' /proc/net/dev
+}
+gpu_util() {
+    # Whole-GPU busy percent where the driver exposes it (AMD). NVIDIA via
+    # nvidia-smi. Intel exposes no simple util file — report nothing rather
+    # than confuse frequency with utilization.
+    local f
+    for f in /sys/class/drm/card[0-9]/device/gpu_busy_percent; do
+        [[ -r "$f" ]] && { cat "$f"; return; }
+    done
+    # NVIDIA only when its kernel module is actually loaded — nvidia-smi
+    # prints a driver-error banner otherwise.
+    if lsmod 2>/dev/null | awk '{print $1}' | grep -qx nvidia && \
+       command -v nvidia-smi >/dev/null 2>&1; then
+        nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits 2>/dev/null | head -1
+    fi
+}
+temp_c() {
+    local t
+    for t in /sys/class/thermal/thermal_zone*/temp; do
+        [[ -r "$t" ]] && { awk '{printf "%.0f", $1/1000; exit}' "$t"; return; }
+    done
+    sensors 2>/dev/null | awk '/Package id 0|Tctl|Tdie/{print $2; exit}' | tr -d '+°C'
+}
+top_procs() {
+    ps -eo pid,comm,%cpu,%mem --sort=-%cpu 2>/dev/null | head -${1:-6}
+}
+loadavg() { cat /proc/loadavg | awk '{print $1, $2, $3}'; }
+
+# Rates are computed from /proc/stat deltas kept in a state file. The file
+# stores "epoch total idle"; deltas older than 120s are discarded so a
+# stale file never produces a bogus percentage.
+STATE=/tmp/.sigmaos-perf-monitor.state
+[[ $ONCE -eq 0 ]] && rm -f "$STATE"
+
+emit() {
+    local label="$1"
+    # CPU: busy% over interval via /proc/stat delta
+    local cpu_line cpu_total cpu_idle busy_pct="?"
+    cpu_line=$(awk '/^cpu /{print $2+$3+$4+$5+$6+$7+$8, $5+$6}' /proc/stat)
+    local total idle
+    read -r total idle <<< "$cpu_line"
+    if [[ -f "$STATE" ]]; then
+        local pe pt pi now_epoch
+        read -r pe pt pi < "$STATE"
+        now_epoch=$(date +%s)
+        if (( now_epoch - pe <= 120 )); then
+            local dt d_idle
+            dt=$(( total - pt )); d_idle=$(( idle - pi ))
+            if (( dt > 0 )); then busy_pct=$(( (dt - d_idle) * 100 / dt )); fi
+        fi
+    fi
+    echo "$(date +%s) $total $idle" > "$STATE"
+
+    # mem
+    local mt ma st sf
+    read -r mt ma st sf <<< "$(mem_info)"
+    local mem_used=$(( mt - ma )) mem_pct=0
+    (( mt > 0 )) && mem_pct=$(( mem_used * 100 / mt ))
+    local swap_pct=0
+    (( st > 0 )) && swap_pct=$(( (st - sf) * 100 / st ))
+
+    # disk/net byte counters (cumulative)
+    local dr dw nr nx
+    read -r dr dw <<< "$(disk_io)"
+    read -r nr nx <<< "$(net_io)"
+
+    # top proc snapshot
+    local tops
+    tops=$(top_procs 5 | tail -n +2 | head -5)
+
+    if [[ $JSON -eq 1 ]]; then
+        local jcpu=null
+        [[ "$busy_pct" =~ ^[0-9]+$ ]] && jcpu=$busy_pct
+        printf '{"ts":%s,"cpu_pct":%s,"mem_pct":%s,"swap_pct":%s,"mem_used_kb":%s,"mem_total_kb":%s,"swap_used_kb":%s,"disk_read_sectors":%s,"disk_write_sectors":%s,"net_rx_bytes":%s,"net_tx_bytes":%s,"gpu":"%s","temp_c":"%s","load":"%s"}\n' \
+            "$(date +%s)" "$jcpu" "$mem_pct" "$swap_pct" "$mem_used" "$mt" \
+            "$(( st - sf ))" "$dr" "$dw" "$nr" "$nx" "$(gpu_util 2>/dev/null || echo '?')" \
+            "$(temp_c 2>/dev/null || echo '?')" "$(loadavg)"
+        return
+    fi
+
+    printf '\033[2J\033[H' 2>/dev/null || true
+    printf '%s%s sigmaos-perf-monitor%s  %s%s\n' "$C_BOLD" "$C_CYAN" "$C_RESET" "$C_DIM" "$label"
+    printf '%s─%s\n' "$C_DIM" "$C_RESET"
+    cpu_bar() { local p="$1" f; [[ "$p" =~ ^[0-9]+$ ]] || { printf ' %4s  ' "$p"; return; }; f=$((p*20/100)); printf '%s%s%s %3d%%' "$C_GREEN" "$(printf '█%.0s' $(seq 1 $f 2>/dev/null))" "$C_DIM$(printf '░%.0s' $(seq $((f+1)) 20 2>/dev/null))$C_RESET" "$p"; }
+    mem_bar() { local p="$1" f; [[ "$p" =~ ^[0-9]+$ ]] || { printf ' %4s  ' "$p"; return; }; f=$((p*20/100)); printf '%s%s%s %3d%%' "$C_YELLOW" "$(printf '█%.0s' $(seq 1 $f 2>/dev/null))" "$C_DIM$(printf '░%.0s' $(seq $((f+1)) 20 2>/dev/null))$C_RESET" "$p"; }
+
+    printf ' CPU   %s   %s MHz   load %s\n' "$(cpu_bar "$busy_pct")" "$(cpu_freq_mhz)" "$(loadavg)"
+    printf ' MEM   %s   %s/%s MiB   SWAP %d%%\n' \
+        "$(mem_bar "$mem_pct")" \
+        "$(awk -v k="$mem_used" 'BEGIN{printf "%.0f",k/1024}')" \
+        "$(awk -v k="$mt" 'BEGIN{printf "%.0f",k/1024}')" "$swap_pct"
+    local gpu_v; gpu_v=$(gpu_util 2>/dev/null)
+    [[ -n "$gpu_v" ]] && printf ' GPU   %s\n' "$gpu_v"
+    local tp; tp=$(temp_c 2>/dev/null)
+    [[ -n "$tp" ]] && printf ' TEMP  %s°C\n' "$tp"
+    printf '%s\n' "$C_DIM────────────────────────────────────────────$C_RESET"
+    printf '%s%-8s %-6s %-6s %s%s\n' "$C_BOLD" "PID" "%CPU" "%MEM" "COMMAND" "$C_RESET"
+    printf '%s\n' "$tops" | while read -r pid comm pcpu pmem; do
+        printf ' %-8s %-6s %-6s %s\n' "$pid" "$pcpu" "$pmem" "$comm"
+    done
+    printf '\n'
+}
+
+if [[ $ONCE -eq 1 ]]; then
+    emit "snapshot $(date +%T)"
+    exit 0
+fi
+
+while true; do
+    emit "$(date +%T)"
+    sleep "$INTERVAL"
+done
