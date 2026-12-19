@@ -1,6 +1,6 @@
 ---
 name: sigmaos-perf-monitor-maintenance
-description: Maintain SigmaOS-perf-monitor (sigmaos): Live system performance monitor — CPU/mem/swap/GPU/temp/top-procs, refresh loop, --once and --json modes (Mission Center/btop-lite).
+description: "Maintain SigmaOS-perf-monitor (sigmaos): Live system performance monitor — CPU/mem/swap/GPU/temp/top-procs, refresh loop, --once and --json modes (Mission Center/btop-lite)."
 ---
 
 # SigmaOS-perf-monitor Maintenance & Parity Skill
