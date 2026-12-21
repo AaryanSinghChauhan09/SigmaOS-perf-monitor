@@ -3,7 +3,7 @@ name = "sigmaos-perf-monitor"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "Live system performance monitor â CPU/mem/swap/GPU/temp/top-procs, refresh loop, --once and --json modes (Mission Center/btop-lite)."
+description = "Live system performance monitor — CPU/mem/swap/GPU/temp/top-procs, refresh loop, --once and --json modes (Mission Center/btop-lite)."
 [[bin]]
 name = "sigmaos-perf-monitor"
 path = "src/main.rs"
