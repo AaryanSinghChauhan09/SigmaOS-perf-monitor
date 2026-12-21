@@ -4,7 +4,7 @@ Live system performance monitor — CPU/mem/swap/GPU/temp/top-procs, refresh loo
 
 ## Overview
 
-`SigmaOS-perf-monitor` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-perf-monitor` — Live system performance monitor — CPU/mem/swap/GPU/temp/top-procs, refresh loop, --once and --json modes (Mission Center/btop-lite). It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 
