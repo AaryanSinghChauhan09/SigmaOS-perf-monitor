@@ -8,6 +8,7 @@ kind = "system_tool"
 version = "0.1.0"
 format = "bash"
 id = "sigmaos-perf-monitor"
+language = "shell"
 license = "GPL-3.0-or-later"
 description = "Live system performance monitor — CPU/mem/swap/GPU/temp/top-procs, refresh loop, --once and --json modes (Mission Center/btop-lite)."
 
