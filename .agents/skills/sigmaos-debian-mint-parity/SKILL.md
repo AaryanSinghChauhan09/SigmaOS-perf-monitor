@@ -1,6 +1,6 @@
 ---
 name: sigmaos-debian-mint-parity
-description: Debian trixie and Linux Mint parity rules for SigmaOS-perf-monitor (sigmaos, Rust).
+description: Debian trixie and Linux Mint parity rules for SigmaOS-perf-monitor (sigmaos, Shell).
 ---
 
 # SigmaOS-perf-monitor — Debian & Linux Mint Parity Skill
