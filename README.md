@@ -2,8 +2,8 @@
 
 - **Description:** Live system performance monitor — CPU/mem/swap/GPU/temp/top-procs, refresh loop, --once and --json modes (Mission Center/btop-lite).
 - **Kind:** system_tool
-- **Language:** Rust · **Maturity:** Stable
-- **Implementation:** Rust crate — 1 source file(s), ~50 non-empty LOC + shell tool(s): `sigmaos-perf-monitor`
+- **Language:** shell · **Maturity:** Stable
+- **Implementation:** shell tool(s): `sigmaos-perf-monitor`
 - **Tests:** `tests/` present
 - **Provides:** `performance_monitoring`
 
@@ -25,10 +25,6 @@ bash -n clean; --once/--json verified; cpu% delta correct across runs
 ## Quick start
 
 ```sh
-(no build recipe — see AGENTS.md)
-```
-
-```sh
 ./sigmaos-perf-monitor --help
 ```
 
@@ -40,7 +36,8 @@ bash -n clean; --once/--json verified; cpu% delta correct across runs
 ## Build & Test
 
 ```sh
-(no build recipe — see AGENTS.md)
+bash -n sigmaos-perf-monitor
+./sigmaos-perf-monitor
 ```
 
 ## Agent notes
