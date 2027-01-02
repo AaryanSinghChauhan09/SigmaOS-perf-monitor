@@ -1,6 +1,7 @@
 ## SigmaOS-perf-monitor
 
 - [Home](Home.md)
+- [Development-Plan](Development-Plan.md) — SigmaOS-perf-monitor — Development Plan
 - [perf-monitor_Wiki](perf-monitor_Wiki.md) — SigmaOS-perf-monitor Component Wiki
 
 ## Fleet
